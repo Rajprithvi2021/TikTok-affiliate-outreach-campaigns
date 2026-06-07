@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import INET, JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -244,14 +244,13 @@ class AuditLog(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(get_uuid_type(), primary_key=True, default=uuid.uuid4)
     entity_type: Mapped[str] = mapped_column(String(100))
-    entity_id: Mapped[str] = mapped_column(String(255))
+    entity_id: Mapped[uuid.UUID] = mapped_column(get_uuid_type())
     action: Mapped[str] = mapped_column(String(100))
-    before_data: Mapped[dict | None] = mapped_column(get_json_type(), nullable=True)
-    after_data: Mapped[dict | None] = mapped_column(get_json_type(), nullable=True)
-    actor_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    actor_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    request_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    old_values: Mapped[dict | None] = mapped_column("old_values", get_json_type(), nullable=True)
+    new_values: Mapped[dict | None] = mapped_column("new_values", get_json_type(), nullable=True)
+    actor: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    audit_metadata: Mapped[dict] = mapped_column("metadata", get_json_type(), default=dict)
+    ip_address: Mapped[str | None] = mapped_column(INET, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
 

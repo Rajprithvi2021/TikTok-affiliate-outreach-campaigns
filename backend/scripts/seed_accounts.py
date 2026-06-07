@@ -13,6 +13,7 @@ from app.models.domain import EmailAccount
 async def seed_accounts():
     async with SessionLocal() as session:
         accounts = [
+            {"email": "prithvirajiitbhu@gmail.com", "display_name": "Prithviraj"},
             {"email": "outreach1@brand.com", "display_name": "Outreach Team 1"},
             {"email": "outreach2@brand.com", "display_name": "Outreach Team 2"},
             {"email": "outreach3@brand.com", "display_name": "Outreach Team 3"},

@@ -94,7 +94,7 @@ HEALTHCHECK --interval=30s --timeout=15s --start-period=90s --retries=3 \
 # Start Celery worker with all required queues and 4 concurrent processes
 CMD ["celery", "-A", "app.workers.celery_app", "worker", \
      "--loglevel=info", \
-     "--queues=default,email_processing,llm_classification,followups", \
+     "--queues=default,gmail,classification,followups", \
      "-c", "4", \
      "--max-tasks-per-child=1000", \
      "--without-gossip", \

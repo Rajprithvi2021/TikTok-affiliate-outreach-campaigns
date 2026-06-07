@@ -31,16 +31,10 @@ networks:
     driver: bridge
     internal: true
     name: tiktok_affiliate_backend
-    ipam:
-      config:
-        - subnet: 172.20.0.0/16
   frontend:
     driver: bridge
     internal: false
     name: tiktok_affiliate_frontend
-    ipam:
-      config:
-        - subnet: 172.21.0.0/16
 
 # ---------------------------------------------------------------------------
 # Services
@@ -63,6 +57,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./database/schema:/docker-entrypoint-initdb.d/schema:ro
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
@@ -181,7 +176,6 @@ services:
         BUILD_DATE: ${BUILD_DATE:-}
         VCS_REF: ${VCS_REF:-local}
     image: tiktok-affiliate-worker:${IMAGE_TAG:-latest}
-    container_name: tiktok_affiliate_worker
     restart: unless-stopped
     env_file:
       - .env
@@ -222,7 +216,6 @@ services:
         BUILD_DATE: ${BUILD_DATE:-}
         VCS_REF: ${VCS_REF:-local}
     image: tiktok-affiliate-beat:${IMAGE_TAG:-latest}
-    container_name: tiktok_affiliate_beat
     restart: unless-stopped
     env_file:
       - .env

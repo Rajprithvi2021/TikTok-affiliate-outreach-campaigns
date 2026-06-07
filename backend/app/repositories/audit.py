@@ -47,10 +47,10 @@ class AuditRepository:
             entity_type=entity_type,
             entity_id=entity_id,
             action=action,
-            before_data=before_data,
-            after_data=after_data,
-            actor_type=actor_type,
-            actor_id=actor_id,
+            old_values=before_data,
+            new_values=after_data,
+            actor=actor_type or "system",
+            audit_metadata={"actor_id": actor_id} if actor_id else {},
         )
         self.session.add(log)
         await self.session.flush()
