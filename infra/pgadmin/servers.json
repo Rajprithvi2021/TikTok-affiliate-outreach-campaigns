@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "TikTok Affiliate PostgreSQL",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "tiktok_affiliate",
+      "Username": "tiktok_user",
+      "SSLMode": "prefer"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+groups:
+  - name: tiktok-affiliate-alerts
+    rules:
+      - alert: ApiDown
+        expr: up{job="fastapi"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: FastAPI service is down
+          description: The FastAPI scrape target has been unavailable for 5 minutes.

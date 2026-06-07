@@ -1,0 +1,153 @@
+# =============================================================================
+# Prometheus Configuration
+# TikTok Affiliate Outreach Automation
+# =============================================================================
+# This file configures Prometheus to scrape metrics from all application
+# components, exporters, and infrastructure services.
+# =============================================================================
+
+global:
+  # How frequently to scrape targets by default
+  scrape_interval: 15s
+
+  # How long until a scrape request times out
+  scrape_timeout: 10s
+
+  # How frequently to evaluate rules
+  evaluation_interval: 15s
+
+  # Labels added to any time series or alert when communicating with
+  # external systems (federation, remote storage, Alertmanager)
+  external_labels:
+    monitor: "tiktok-affiliate-prometheus"
+    environment: "production"
+    project: "tiktok-affiliate-automation"
+
+# =============================================================================
+# Alertmanager configuration
+# =============================================================================
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+      timeout: 10s
+      api_version: v2
+
+# =============================================================================
+# Rule files
+# =============================================================================
+rule_files:
+  - "/etc/prometheus/rules/*.yml"
+  - "/etc/prometheus/rules/*.yaml"
+
+# =============================================================================
+# Scrape configurations
+# =============================================================================
+scrape_configs:
+
+  # ---------------------------------------------------------------------------
+  # Prometheus self-monitoring
+  # ---------------------------------------------------------------------------
+  - job_name: "prometheus"
+    static_configs:
+      - targets:
+          - "localhost:9090"
+    metrics_path: /metrics
+    scheme: http
+
+  # ---------------------------------------------------------------------------
+  # FastAPI application metrics (via prometheus-fastapi-instrumentator)
+  # Endpoint: GET /metrics
+  # ---------------------------------------------------------------------------
+  - job_name: "api"
+    static_configs:
+      - targets:
+          - "api:8000"
+        labels:
+          service: "fastapi-api"
+          component: "backend"
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 15s
+    scrape_timeout: 10s
+
+  # ---------------------------------------------------------------------------
+  # Celery worker metrics (via celery-exporter or flower metrics endpoint)
+  # Celery exporter listens on port 9991
+  # ---------------------------------------------------------------------------
+  - job_name: "celery_worker"
+    static_configs:
+      - targets:
+          - "localhost:9991"
+        labels:
+          service: "celery-worker"
+          component: "task-queue"
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 30s
+    scrape_timeout: 15s
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL metrics (via postgres_exporter)
+  # postgres_exporter runs as a sidecar and exposes metrics on port 9187
+  # ---------------------------------------------------------------------------
+  - job_name: "postgres"
+    static_configs:
+      - targets:
+          - "postgres_exporter:9187"
+        labels:
+          service: "postgresql"
+          component: "database"
+          db_name: "tiktok_affiliate"
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 30s
+    scrape_timeout: 15s
+
+  # ---------------------------------------------------------------------------
+  # Redis metrics (via redis_exporter)
+  # redis_exporter runs as a sidecar and exposes metrics on port 9121
+  # ---------------------------------------------------------------------------
+  - job_name: "redis"
+    static_configs:
+      - targets:
+          - "redis_exporter:9121"
+        labels:
+          service: "redis"
+          component: "cache-broker"
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 30s
+    scrape_timeout: 15s
+
+  # ---------------------------------------------------------------------------
+  # Node Exporter — Host system metrics (CPU, memory, disk, network)
+  # node_exporter runs on the host and exposes metrics on port 9100
+  # ---------------------------------------------------------------------------
+  - job_name: "node"
+    static_configs:
+      - targets:
+          - "node_exporter:9100"
+        labels:
+          service: "node-exporter"
+          component: "infrastructure"
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 30s
+    scrape_timeout: 15s
+
+  # ---------------------------------------------------------------------------
+  # Flower — Celery monitoring dashboard metrics
+  # ---------------------------------------------------------------------------
+  - job_name: "flower"
+    static_configs:
+      - targets:
+          - "flower:5555"
+        labels:
+          service: "flower"
+          component: "monitoring"
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 60s
+    scrape_timeout: 30s

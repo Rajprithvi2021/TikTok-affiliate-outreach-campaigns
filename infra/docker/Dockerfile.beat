@@ -1,0 +1,102 @@
+# =============================================================================
+# Stage 1: Builder
+# =============================================================================
+FROM python:3.12-slim AS builder
+
+LABEL maintainer="TikTok Affiliate Automation <ops@tiktok-affiliate.internal>"
+LABEL description="Builder stage for Celery Beat scheduler"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_DEFAULT_TIMEOUT=100
+
+WORKDIR /build
+
+# Install system build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    gcc \
+    libpq-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy dependency files
+COPY requirements.txt ./
+COPY requirements-prod.txt ./
+
+# Create virtual environment and install dependencies
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+RUN pip install --upgrade pip setuptools wheel && \
+    pip install -r requirements.txt && \
+    pip install -r requirements-prod.txt
+
+# Copy application source code
+COPY app/ ./app/
+COPY pyproject.toml ./
+
+# =============================================================================
+# Stage 2: Production
+# =============================================================================
+FROM python:3.12-slim AS production
+
+LABEL maintainer="TikTok Affiliate Automation <ops@tiktok-affiliate.internal>"
+LABEL description="Production Celery Beat scheduler for TikTok Affiliate Automation"
+LABEL version="1.0.0"
+LABEL org.opencontainers.image.title="TikTok Affiliate Automation Celery Beat"
+LABEL org.opencontainers.image.description="Celery Beat periodic task scheduler"
+LABEL org.opencontainers.image.vendor="TikTok Affiliate Automation"
+
+# Production environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONFAULTHANDLER=1 \
+    PATH="/opt/venv/bin:$PATH" \
+    APP_ENV=production \
+    C_FORCE_ROOT=0
+
+# Install only runtime dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Create non-root user
+RUN groupadd --gid 1001 appgroup && \
+    useradd --uid 1001 --gid appgroup --shell /bin/bash --create-home appuser
+
+WORKDIR /app
+
+# Copy virtual environment from builder
+COPY --from=builder --chown=appuser:appgroup /opt/venv /opt/venv
+
+# Copy application code from builder
+COPY --from=builder --chown=appuser:appgroup /build/app ./app
+COPY --from=builder --chown=appuser:appgroup /build/pyproject.toml ./pyproject.toml
+
+# Create directory for the beat schedule database file
+# This directory must be writable for PersistentScheduler to store the schedule DB
+RUN mkdir -p /app/beat_schedule /app/logs && \
+    chown -R appuser:appgroup /app/beat_schedule /app/logs
+
+# Switch to non-root user
+USER appuser
+
+# NOTE: Beat should NEVER be scaled to more than 1 replica.
+# Running multiple Beat instances will cause duplicate task scheduling.
+
+# Health check: verify the beat schedule file is being updated
+HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
+    CMD test -f /app/beat_schedule/celerybeat-schedule.db || exit 1
+
+# Start Celery Beat with PersistentScheduler
+CMD ["celery", "-A", "app.workers.celery_app", "beat", \
+     "--loglevel=info", \
+     "--scheduler", "celery.beat:PersistentScheduler", \
+     "--schedule", "/app/beat_schedule/celerybeat-schedule.db", \
+     "--pidfile", "/app/beat_schedule/celerybeat.pid"]

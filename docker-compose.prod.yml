@@ -1,0 +1,217 @@
+# =============================================================================
+# docker-compose.prod.yml
+# TikTok Affiliate Outreach Automation — Production Override
+# =============================================================================
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# =============================================================================
+# This file overrides docker-compose.yml with production-specific settings:
+#   - Removes development volume mounts
+#   - Adds resource limits (memory, CPU)
+#   - Removes pgAdmin service
+#   - Increases worker replicas to 3
+#   - Removes port exposures for internal services
+#   - Adds production logging configuration
+# =============================================================================
+
+version: "3.9"
+
+services:
+
+  # -------------------------------------------------------------------------
+  # PostgreSQL — Production overrides
+  # -------------------------------------------------------------------------
+  postgres:
+    # Remove direct port exposure in production (only accessible via backend network)
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
+        reservations:
+          memory: 512M
+          cpus: "0.5"
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 5
+        window: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "7"
+        labels: "service=postgres,env=production"
+
+  # -------------------------------------------------------------------------
+  # Redis — Production overrides
+  # -------------------------------------------------------------------------
+  redis:
+    # Remove direct port exposure in production
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
+        reservations:
+          memory: 256M
+          cpus: "0.25"
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 5
+        window: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+        labels: "service=redis,env=production"
+
+  # -------------------------------------------------------------------------
+  # FastAPI — Production overrides
+  # -------------------------------------------------------------------------
+  api:
+    # Remove development bind-mount volumes in production
+    volumes: !reset []
+    environment:
+      - APP_ENV=production
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
+        reservations:
+          memory: 256M
+          cpus: "0.25"
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+        order: start-first
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "7"
+        labels: "service=api,env=production"
+
+  # -------------------------------------------------------------------------
+  # Celery Worker — Production overrides (3 replicas)
+  # -------------------------------------------------------------------------
+  worker:
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
+        reservations:
+          memory: 512M
+          cpus: "0.5"
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+      update_config:
+        parallelism: 1
+        delay: 15s
+        failure_action: rollback
+        order: start-first
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "7"
+        labels: "service=worker,env=production"
+
+  # -------------------------------------------------------------------------
+  # Celery Beat — Production overrides
+  # -------------------------------------------------------------------------
+  beat:
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.5"
+        reservations:
+          memory: 128M
+          cpus: "0.1"
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+        labels: "service=beat,env=production"
+
+  # -------------------------------------------------------------------------
+  # Flower — Production overrides (restrict port access)
+  # -------------------------------------------------------------------------
+  flower:
+    # Remove direct port exposure in production — access through reverse proxy
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.5"
+        reservations:
+          memory: 128M
+          cpus: "0.1"
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "30m"
+        max-file: "5"
+        labels: "service=flower,env=production"
+
+  # -------------------------------------------------------------------------
+  # Prometheus — Production overrides (internal access only)
+  # -------------------------------------------------------------------------
+  prometheus:
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "1.0"
+        reservations:
+          memory: 512M
+          cpus: "0.25"
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+        labels: "service=prometheus,env=production"
+
+  # -------------------------------------------------------------------------
+  # pgAdmin — DISABLED in production
+  # -------------------------------------------------------------------------
+  pgadmin:
+    profiles:
+      - dev-only
+    deploy:
+      replicas: 0
