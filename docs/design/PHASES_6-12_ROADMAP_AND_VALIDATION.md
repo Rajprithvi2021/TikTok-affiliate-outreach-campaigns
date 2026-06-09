@@ -1,9 +1,14 @@
 # PHASES 6-12: IMPLEMENTATION ROADMAP & FUNCTIONALITY CHECKLIST
 ## TikTok Affiliate Email Automation System
 
+> **Optional / future hardening.** This document is a forward-looking roadmap
+> (observability, security, scaling, DLQs, monitoring). It is **not** part of the
+> core deliverable — the shipped system is intentionally lean. Read it only for the
+> production-readiness story. The evaluable system is described in
+> [`docs/architecture/ARCHITECTURE.md`](../architecture/ARCHITECTURE.md).
+
 **Date:** June 6, 2026  
-**Status:** Complete Delivery Specification  
-**Review Level:** Principal Architect
+**Status:** Future roadmap (beyond the core assignment scope)
 
 ---
 

@@ -138,12 +138,23 @@ class ReplyOrchestrator:
         from datetime import datetime, timezone
         from sqlalchemy import select
 
-        from app.models import FollowupExecution, FollowupStage
+        from app.models import FollowupExecution, FollowupStage, Message
 
         result = await self.session.execute(
             select(FollowupExecution).where(FollowupExecution.id == execution_id)
         )
         execution = result.scalar_one()
+
+        # Idempotency guard: if this execution has already been sent (e.g. the
+        # Celery task is retried after a transient failure that happened *after*
+        # the Gmail send), do not send a second copy to the creator.
+        if execution.status == "SENT":
+            logger.info(
+                "followup_already_sent_skipping",
+                extra={"execution_id": str(execution.id), "idempotency_key": execution.idempotency_key},
+            )
+            return
+
         thread = await self.threads.get_thread(execution.thread_id)
         if thread is None:
             raise ValueError("Thread not found for follow-up execution")
@@ -156,7 +167,7 @@ class ReplyOrchestrator:
         gmail = GmailService(account=account, encryption_service=self.encryption)
         subject = (stage.subject_template or thread.subject or "").replace("{{creator_name}}", creator.name or creator.email)
         body = (stage.body_template or "").replace("{{creator_name}}", creator.name or creator.email)
-        gmail.send_reply(
+        sent_message_id = gmail.send_reply(
             thread_id=thread.gmail_thread_id,
             to_email=creator.email,
             subject=subject,
@@ -165,8 +176,31 @@ class ReplyOrchestrator:
         )
         gmail.mark_as_read(thread.gmail_thread_id)
         await self.threads.mark_thread_read_state(thread.id, True)
+
+        now = datetime.now(timezone.utc)
+        # Persist the outbound follow-up as a Message and link it to the execution,
+        # so a stage execution is traceable to the exact email that went out.
+        outbound = Message(
+            gmail_message_id=sent_message_id or f"local-{execution.id}",
+            thread_id=thread.id,
+            email_account_id=account.id,
+            direction="outbound",
+            from_email=account.email,
+            to_emails=[creator.email],
+            subject=subject,
+            body_text=body,
+            sent_at=now,
+            is_automated=True,
+            automation_stage=execution.stage_number,
+        )
+        self.session.add(outbound)
+        await self.session.flush()
+
         execution.status = "SENT"
-        execution.sent_at = datetime.now(timezone.utc)
+        execution.sent_at = now
+        execution.message_id = outbound.id
+        if not execution.idempotency_key:
+            execution.idempotency_key = f"followup:{thread.id}:{execution.stage_number}"
 
         # Advance the workflow state to FOLLOWUP_SENT so the FSM stays in sync
         # with reality (previously the snapshot was left at FOLLOWUP_SCHEDULED).

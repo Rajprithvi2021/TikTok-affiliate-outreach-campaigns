@@ -57,6 +57,10 @@ class FollowupRepository:
             stage_number=stage_number,
             scheduled_at=datetime.now(timezone.utc) + timedelta(hours=delay_hours),
             status="PENDING",
+            # Deterministic per (thread, stage): the UNIQUE constraint blocks a
+            # duplicate stage from ever being scheduled for the same thread, and
+            # the send path treats it as the dedupe key on retry.
+            idempotency_key=f"followup:{thread_id}:{stage_number}",
         )
         self.session.add(execution)
         await self.session.flush()

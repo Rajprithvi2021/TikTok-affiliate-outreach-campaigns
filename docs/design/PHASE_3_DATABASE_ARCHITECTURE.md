@@ -8,6 +8,24 @@
 
 ---
 
+## SCHEMA AUTHORITY (read first)
+
+The **ORM in `backend/app/models/domain.py` is the runtime source of truth** — it is
+what the application and the demo actually build. The DDL in `database/schema/*.sql`
+is the canonical **design reference** (partitioning, indexes, triggers, CHECK
+constraints, column comments) and is kept a strict superset of the ORM. Two columns
+are intentionally named differently between the compact runtime ORM and the richer
+reference DDL:
+
+| ORM (runtime) | DDL (reference) | Note |
+|---|---|---|
+| `followup_executions.error_message` | `failure_reason` | same column, different name |
+| `llm_requests.thread_id` / `input_tokens` / `output_tokens` / `success` | `message_id` / `prompt_tokens` / `completion_tokens` / `status` | ORM tracks LLM telemetry at thread grain with a compact column set |
+
+Everything else lines up one-to-one.
+
+---
+
 ## ENTITY RELATIONSHIP DIAGRAM
 
 ```

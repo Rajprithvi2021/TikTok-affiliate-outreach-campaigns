@@ -460,10 +460,12 @@ CREATE TABLE affiliate.followup_executions (
     retry_count     INT         NOT NULL DEFAULT 0,
     celery_task_id  VARCHAR(255),
     message_id      UUID,                   -- FK set after successful send
+    idempotency_key VARCHAR(255),           -- guards against duplicate sends on task retry
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT followup_executions_pkey        PRIMARY KEY (id),
+    CONSTRAINT followup_executions_idem_uq     UNIQUE (idempotency_key),
     CONSTRAINT followup_executions_fk_thread   FOREIGN KEY (thread_id)
         REFERENCES affiliate.email_threads (id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT followup_executions_fk_campaign FOREIGN KEY (campaign_id)

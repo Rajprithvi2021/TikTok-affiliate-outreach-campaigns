@@ -70,6 +70,9 @@ class FakeGmail:
 
     def send_reply(self, thread_id, to_email, subject, body, in_reply_to=None):
         FakeGmail.sent.append({"to": to_email, "subject": subject, "body": body})
+        # Real Gmail returns the sent message id; mirror that so the orchestrator
+        # can persist + link the outbound Message row.
+        return f"sent-{len(FakeGmail.sent)}"
 
     def mark_as_read(self, thread_id):
         FakeGmail.read_calls.append(thread_id)
@@ -201,6 +204,9 @@ async def main() -> int:
                  .where(WorkflowStateSnapshot.thread_id == thread_id))).scalar_one()
     by_stage = {r.stage_number: r for r in rows}
     ok &= check("Stage 1 now SENT", by_stage.get(1) is not None and by_stage[1].status == "SENT")
+    ok &= check("Stage 1 linked to outbound Message + idempotency key set",
+                by_stage.get(1) is not None and by_stage[1].message_id is not None
+                and bool(by_stage[1].idempotency_key))
     stage2_ok = (2 in by_stage and by_stage[2].status == "PENDING"
                  and by_stage[2].scheduled_at > datetime.now(timezone.utc).replace(tzinfo=by_stage[2].scheduled_at.tzinfo) + timedelta(hours=20))
     ok &= check("Stage 2 AUTO-SCHEDULED ~24h out  <-- Bug-1 fix", stage2_ok)
@@ -248,8 +254,6 @@ async def main() -> int:
     print(f"RESULT: {'ALL CHECKS PASSED ✅' if ok else 'SOME CHECKS FAILED ❌'}")
     print("=" * 64)
     await engine.dispose()
-    if os.path.exists(DB_FILE):
-        os.remove(DB_FILE)
     return 0 if ok else 1
 
 

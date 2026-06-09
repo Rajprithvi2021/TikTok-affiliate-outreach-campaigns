@@ -61,7 +61,20 @@ class WorkflowRepository:
         return snapshot
 
     async def get_campaign_id_for_thread(self, thread_id: UUID) -> UUID:
-        del thread_id
+        # Prefer the campaign already bound to this thread's workflow state, so a
+        # thread keeps using the campaign it was enrolled in even when several
+        # active campaigns exist. Fall back to the oldest active campaign only
+        # when the thread has no campaign recorded yet.
+        bound = await self.session.execute(
+            select(WorkflowStateSnapshot.campaign_id).where(
+                WorkflowStateSnapshot.thread_id == thread_id,
+                WorkflowStateSnapshot.campaign_id.is_not(None),
+            )
+        )
+        bound_id = bound.scalar_one_or_none()
+        if bound_id is not None:
+            return bound_id
+
         result = await self.session.execute(
             select(FollowupCampaign.id)
             .where(FollowupCampaign.is_active.is_(True))

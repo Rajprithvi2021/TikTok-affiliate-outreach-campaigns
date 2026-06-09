@@ -42,11 +42,14 @@ class EmailAccount(TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     display_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     oauth_credentials_encrypted: Mapped[str] = mapped_column(Text)
+    credentials_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     watch_expiry: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    watch_resource_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     watch_history_id: Mapped[int | None] = mapped_column(nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     daily_send_count: Mapped[int] = mapped_column(Integer, default=0)
     daily_send_limit: Mapped[int] = mapped_column(Integer, default=500)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Creator(TimestampMixin, Base):
@@ -142,6 +145,7 @@ class IntentClassification(Base):
     requires_human_review: Mapped[bool] = mapped_column(Boolean, default=False)
     reviewed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_overridden_intent: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
 
@@ -183,9 +187,15 @@ class FollowupExecution(TimestampMixin, Base):
     stage_number: Mapped[int] = mapped_column(Integer)
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(50), default="PENDING")
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # FK to the outbound Message row created when the follow-up is actually sent
+    # (nullable until the send succeeds). Lets us trace a stage execution to the
+    # exact email that went out.
+    message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("messages.id"), nullable=True)
+    celery_task_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
@@ -303,6 +313,13 @@ class SystemSettings(Base):
 
 
 class LlmRequest(Base):
+    # Telemetry table for every LLM call (cost / latency / error-rate analytics).
+    # Note: this ORM model keeps a deliberately compact column set — it tracks
+    # at the thread grain (`thread_id`) and uses `input_tokens`/`output_tokens` +
+    # a boolean `success`. The richer reference DDL in database/schema/ records
+    # the same data at message grain with `prompt_tokens`/`completion_tokens` and
+    # a `status` enum. See docs/design/PHASE_3_DATABASE_ARCHITECTURE.md ("Schema
+    # authority") for the mapping.
     __tablename__ = "llm_requests"
     __table_args__ = get_table_args("llm_requests")
 
@@ -317,3 +334,22 @@ class LlmRequest(Base):
     success: Mapped[bool] = mapped_column(Boolean, default=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class ProcessingJob(TimestampMixin, Base):
+    # Tracks in-flight async (Celery) jobs and ties them back to a domain entity,
+    # so a stuck/failed job can be traced to the thread/account it was acting on.
+    __tablename__ = "processing_jobs"
+    __table_args__ = get_table_args("processing_jobs")
+
+    id: Mapped[uuid.UUID] = mapped_column(get_uuid_type(), primary_key=True, default=uuid.uuid4)
+    job_type: Mapped[str] = mapped_column(String(100))
+    celery_task_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    entity_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    entity_id: Mapped[uuid.UUID | None] = mapped_column(get_uuid_type(), nullable=True)
+    status: Mapped[str] = mapped_column(String(50), default="QUEUED")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    worker_hostname: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    job_metadata: Mapped[dict] = mapped_column("metadata", get_json_type(), default=dict)
